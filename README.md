@@ -51,7 +51,7 @@ An extra dashboard for the **Renault Sandero RS 2.0 (F4R, 6-speed)**: an **ESP32
 | **2 — bars** | Bars for water, oil, battery and tank, the gear in a box (which flashes near the cut) and the warning symbols in a fixed 2x2 grid. |
 | **3 — everything** | Twelve values: water, oil, intake, ambient, battery, fuel, load, spark advance, lambda, short and long fuel trim, and engine run time. |
 | **Settings** | Brightness (manual/auto), background (off or lit, with a color choice), language, calibrate gears, Bluetooth (redo pairing), log and exit. |
-| **Pairing** | List of the Bluetooth devices found (adapter-looking names first) and a numeric keypad for the PIN. |
+| **Pairing** | Every Bluetooth device the scan finds (no filtering, in the order found; unnamed devices show their address) and a numeric keypad for the PIN. |
 | **Log** | The last 24 events of the link, kept in flash. |
 
 The bottom-right corner shows the link state (connecting, no signal, no reply, ignition off, link lost, no adapter, demo).
@@ -101,7 +101,7 @@ Replace `COM6` with your board's port. The `huge_app` partition scheme is requir
 
 1. Plug the adapter into the car's OBD port with the ignition or accessory on, and **disconnect it from your phone** (it only accepts one connection at a time).
 2. Power the board. With no saved adapter it opens the pairing screen by itself and starts scanning (about 10 s). If nothing is found it scans again on its own; **SCAN** repeats it manually.
-3. Tap the adapter (names containing OBD, ELM, VLINK, SCAN or VGATE are listed first).
+3. Tap the adapter in the list. Every device the scan finds is shown, unfiltered (4 per page, **MORE** goes to the next page); unnamed devices appear with their address.
 4. Type the PIN (usually 1234 or 0000; an empty PIN means 1234) and tap **OK**.
 5. On success the board saves the address, PIN and name in flash and goes back to the data screens. Next time it connects directly.
 

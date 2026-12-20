@@ -21,7 +21,7 @@ struct Words {
   const char *noteBoot, *noteConnected, *noteNoIgnition, *noteBtDropped;
   const char *noteNoAnswer;   // "%s" é o comando
   const char *noteLostReplies; // "%d" é quantas
-  const char *noteSeen, *noteSeenNoAdapter, *noteNothingSeen; // busca: quantos viu e o 1º adaptador; nenhum adaptador; nada
+  const char *noteSeen, *noteNothingSeen; // busca: quantos achou e o 1º; nada achado
   const char *noteLinkTry, *stepOk, *stepNo, *stepSkipped;     // tentativa que falhou: "%s" nome, segura, aberta
   // Pareamento do adaptador: a tela que lista os aparelhos e o teclado da senha.
   const char *pairTitle, *pairScanning, *pairNone, *pairPick, *pairRescan, *pairMore, *pairConnecting, *pairFailed,
@@ -42,7 +42,7 @@ static const Words WORDS[LANG_COUNT] = {
      "calibrando: segure a %d\xC2\xAA",
      "ligou", "carro ligado: %s", "ignição desligada: sem RPM", "Bluetooth caiu após %d s",
      "adaptador não respondeu a %s", "%d respostas perdidas seguidas",
-     "BT viu %d: %.18s", "BT viu %d, nenhum OBD", "BT: nada achado",
+     "BT viu %d: %.18s", "BT: nada achado",
      "BT %.6s: segura %s, aberta %s", "ok", "não", "-",
      "BLUETOOTH", "buscando aparelhos...", "nenhum aparelho achado", "toque no adaptador", "BUSCAR", "MAIS",
      "conectando...", "falhou, tente de novo", "senha do adaptador", "REFAZER"},
@@ -60,7 +60,7 @@ static const Words WORDS[LANG_COUNT] = {
      "calibrating: hold %d",
      "powered on", "car linked: %s", "ignition off: no RPM", "Bluetooth lost after %d s",
      "adapter did not answer %s", "%d replies lost in a row",
-     "BT saw %d: %.18s", "BT saw %d, no OBD", "BT: nothing found",
+     "BT saw %d: %.18s", "BT: nothing found",
      "BT %.10s: secure %s, open %s", "ok", "no", "-",
      "BLUETOOTH", "scanning...", "no devices found", "tap the adapter", "SCAN", "MORE", "connecting...",
      "failed, try again", "adapter PIN", "REDO"},
@@ -78,7 +78,7 @@ static const Words WORDS[LANG_COUNT] = {
      "calibrage : rapport %d",
      "démarré", "voiture liée : %s", "contact coupé : pas de RPM", "Bluetooth perdu après %d s",
      "adaptateur sans réponse à %s", "%d réponses perdues d'affilée",
-     "BT a vu %d : %.16s", "BT a vu %d, pas d'OBD", "BT : rien trouvé",
+     "BT a vu %d : %.16s", "BT : rien trouvé",
      "BT %.8s : sécu %s, libre %s", "ok", "non", "-",
      "BLUETOOTH", "recherche...", "aucun appareil trouvé", "touchez l'adaptateur", "CHERCHER", "PLUS",
      "connexion...", "échec, réessayez", "code PIN de l'adaptateur", "REFAIRE"},

@@ -60,7 +60,7 @@ volatile bool wantAll = false; // a tela com todos os dados está aberta
 // Etapas da última tentativa de conexão: 1 funcionou, 0 falhou, -1 nem tentou (a anterior já tinha funcionado).
 struct LinkTry { int secure = -1, open = -1; };
 struct Found { char name[24]; uint8_t address[6]; };
-constexpr int MAX_FOUND = 16; // num estacionamento cheio o adaptador não pode ficar de fora
+constexpr int MAX_FOUND = 32; // tudo que a busca achar (4 por página na tela)
 struct Adapter { bool set = false; uint8_t address[6] = {}; char pin[PIN_MAX + 1] = ""; char name[24] = ""; };
 Adapter adapter;
 portMUX_TYPE pairLock = portMUX_INITIALIZER_UNLOCKED;
@@ -284,16 +284,6 @@ void noteLinkFailed(const char *name, const LinkTry &tried) {
   note(text);
 }
 
-// Nomes que costumam ser de adaptador: ficam no topo da lista.
-bool looksLikeAdapter(const std::string &name) {
-  static const char *const hints[] = {"OBD", "ELM", "VLINK", "V-LINK", "SCAN", "VGATE"};
-  std::string upper = name;
-  for (char &c : upper) c = toupper((unsigned char)c);
-  for (const char *hint : hints)
-    if (upper.find(hint) != std::string::npos) return true;
-  return false;
-}
-
 // Varre o Bluetooth e guarda a lista (os que parecem adaptador primeiro).
 void scanForAdapters() {
   pairing.scanning = true;
@@ -312,16 +302,16 @@ void scanForAdapters() {
   }
   static Found local[MAX_FOUND];
   int n = 0;
-  for (int pass = 0; pass < 3; pass++) { // 0: parece adaptador, 1: tem nome, 2: sem nome
-    for (int i = 0; i < count && n < MAX_FOUND; i++) {
-      BTAdvertisedDevice *device = found->getDevice(i);
-      const std::string name = device->getName();
-      const int rank = looksLikeAdapter(name) ? 0 : name.empty() ? 2 : 1;
-      if (rank != pass) continue;
-      Found &f = local[n++];
-      snprintf(f.name, sizeof f.name, "%s", name.empty() ? "?" : name.c_str());
-      memcpy(f.address, device->getAddress().getNative(), 6);
-    }
+  for (int i = 0; i < count && n < MAX_FOUND; i++) { // tudo que a busca achou, na ordem em que achou: sem filtro nem escolha
+    BTAdvertisedDevice *device = found->getDevice(i);
+    const std::string name = device->getName();
+    Found &f = local[n++];
+    memcpy(f.address, device->getAddress().getNative(), 6);
+    if (name.empty()) // aparelho sem nome: mostra o endereço
+      snprintf(f.name, sizeof f.name, "%02X:%02X:%02X:%02X:%02X:%02X", f.address[0], f.address[1], f.address[2], f.address[3],
+               f.address[4], f.address[5]);
+    else
+      snprintf(f.name, sizeof f.name, "%s", name.c_str());
   }
   portENTER_CRITICAL(&pairLock);
   memcpy(pairing.list, local, sizeof local);
@@ -330,8 +320,7 @@ void scanForAdapters() {
   // o que a busca viu vai para o REGISTRO: dá para conferir na própria tela, sem notebook
   char seen[LOG_TEXT];
   if (n == 0) snprintf(seen, sizeof seen, "%s", W->noteNothingSeen);
-  else if (looksLikeAdapter(local[0].name)) snprintf(seen, sizeof seen, W->noteSeen, n, local[0].name);
-  else snprintf(seen, sizeof seen, W->noteSeenNoAdapter, n);
+  else snprintf(seen, sizeof seen, W->noteSeen, n, local[0].name);
   note(seen);
   pairing.scanEnded = millis();
   pairing.scanning = false;
