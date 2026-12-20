@@ -1,0 +1,74 @@
+﻿<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Caixinha 3D</title>
+<style>
+html,body{margin:0;height:100%;background:#eef0f2;font-family:system-ui,Segoe UI,sans-serif;color:#222}
+#bar{position:fixed;left:0;right:0;top:0;display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:8px 12px;background:rgba(255,255,255,.88);font-size:14px;z-index:2}
+#bar label{display:flex;gap:5px;align-items:center;cursor:pointer}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+#hint{position:fixed;bottom:8px;left:12px;font-size:12px;color:#555}
+</style></head><body>
+<div id="bar">
+<label>Abrir <input id="ex" type="range" min="0" max="1" step="0.01" value="0"></label>
+<label><input id="s0" type="checkbox" checked> corpo</label>
+<label><input id="s1" type="checkbox" checked> placa e tela</label>
+<label><input id="s2" type="checkbox" checked> tampa de trás</label>
+<label><input id="cut" type="checkbox"> corte pelo meio</label>
+</div>
+<canvas id="cv"></canvas>
+<div id="hint">Arraste para girar, role para aproximar. Medidas em mm: corpo 89,5 x 53,4 x 16,4 (18,8 com a aba da tampa), tampa de trás separada.</div>
+<script>
+const LAYERS=/*LAYERS*/;
+const LIFT=[0,/*LIFT_BOARD*/,/*LIFT_LID*/];
+const cv=document.getElementById('cv'),gl=cv.getContext('webgl',{antialias:true});
+const vs=`attribute vec3 p;attribute vec3 n;uniform mat4 m;uniform vec3 off;varying vec3 vn;varying vec3 wp;
+void main(){wp=p+off;vn=n;gl_Position=m*vec4(wp,1.0);}`;
+const fs=`precision mediump float;uniform vec3 col;uniform float cut;varying vec3 vn;varying vec3 wp;
+void main(){if(cut>0.5&&wp.y<0.0)discard;vec3 N=normalize(vn);if(!gl_FrontFacing)N=-N;
+vec3 L=normalize(vec3(0.4,-0.5,0.8));float d=max(dot(N,L),0.0);float s=max(dot(N,normalize(vec3(-0.5,0.6,0.3))),0.0);
+gl_FragColor=vec4(col*(0.38+0.55*d+0.12*s),1.0);}`;
+function sh(t,s){const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o}
+const pr=gl.createProgram();gl.attachShader(pr,sh(gl.VERTEX_SHADER,vs));gl.attachShader(pr,sh(gl.FRAGMENT_SHADER,fs));gl.linkProgram(pr);gl.useProgram(pr);
+const aP=gl.getAttribLocation(pr,'p'),aN=gl.getAttribLocation(pr,'n'),uM=gl.getUniformLocation(pr,'m'),uO=gl.getUniformLocation(pr,'off'),uC=gl.getUniformLocation(pr,'col'),uK=gl.getUniformLocation(pr,'cut');
+for(const L of LAYERS){
+  const bin=atob(L.d),b=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)b[i]=bin.charCodeAt(i);
+  const p=new Float32Array(b.buffer),nm=new Float32Array(p.length);
+  for(let i=0;i<p.length;i+=9){
+    const ux=p[i+3]-p[i],uy=p[i+4]-p[i+1],uz=p[i+5]-p[i+2],vx=p[i+6]-p[i],vy=p[i+7]-p[i+1],vz=p[i+8]-p[i+2];
+    let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+    for(let k=0;k<3;k++){nm[i+k*3]=nx;nm[i+k*3+1]=ny;nm[i+k*3+2]=nz}
+  }
+  L.bp=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,L.bp);gl.bufferData(gl.ARRAY_BUFFER,p,gl.STATIC_DRAW);
+  L.bn=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,L.bn);gl.bufferData(gl.ARRAY_BUFFER,nm,gl.STATIC_DRAW);L.cnt=p.length/3;
+}
+gl.enable(gl.DEPTH_TEST);
+let az=-40*Math.PI/180,el=30*Math.PI/180,dist=190;
+function mul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s}return o}
+function persp(f,a,n,fa){const t=1/Math.tan(f/2),o=new Float32Array(16);o[0]=t/a;o[5]=t;o[10]=(fa+n)/(n-fa);o[11]=-1;o[14]=2*fa*n/(n-fa);return o}
+function look(e,c,u){let z=[e[0]-c[0],e[1]-c[1],e[2]-c[2]];let l=Math.hypot(...z);z=z.map(v=>v/l);
+ let x=[u[1]*z[2]-u[2]*z[1],u[2]*z[0]-u[0]*z[2],u[0]*z[1]-u[1]*z[0]];l=Math.hypot(...x);x=x.map(v=>v/l);
+ const y=[z[1]*x[2]-z[2]*x[1],z[2]*x[0]-z[0]*x[2],z[0]*x[1]-z[1]*x[0]];
+ return new Float32Array([x[0],y[0],z[0],0,x[1],y[1],z[1],0,x[2],y[2],z[2],0,-(x[0]*e[0]+x[1]*e[1]+x[2]*e[2]),-(y[0]*e[0]+y[1]*e[1]+y[2]*e[2]),-(z[0]*e[0]+z[1]*e[1]+z[2]*e[2]),1])}
+function draw(){
+  const dpr=window.devicePixelRatio||1,w=cv.clientWidth*dpr,h=cv.clientHeight*dpr;
+  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}
+  gl.viewport(0,0,w,h);gl.clearColor(0.93,0.94,0.95,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  const ex=+document.getElementById('ex').value,ty=6-ex*10;
+  const eye=[dist*Math.cos(el)*Math.cos(az),dist*Math.cos(el)*Math.sin(az),ty+dist*Math.sin(el)];
+  gl.uniformMatrix4fv(uM,false,mul(persp(0.6,w/h,1,1000),look(eye,[0,0,ty],[0,0,1])));
+  gl.uniform1f(uK,document.getElementById('cut').checked?1:0);
+  for(const L of LAYERS){
+    if(!document.getElementById('s'+L.g).checked)continue;
+    gl.uniform3f(uO,0,0,LIFT[L.g]*ex);gl.uniform3fv(uC,L.c);
+    gl.bindBuffer(gl.ARRAY_BUFFER,L.bp);gl.enableVertexAttribArray(aP);gl.vertexAttribPointer(aP,3,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ARRAY_BUFFER,L.bn);gl.enableVertexAttribArray(aN);gl.vertexAttribPointer(aN,3,gl.FLOAT,false,0,0);
+    gl.drawArrays(gl.TRIANGLES,0,L.cnt);
+  }
+}
+let drag=null;
+cv.addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'});
+cv.addEventListener('pointerup',()=>{drag=null;cv.style.cursor='grab'});
+cv.addEventListener('pointermove',e=>{if(!drag)return;az-=(e.clientX-drag[0])*0.008;el=Math.max(-1.4,Math.min(1.5,el+(e.clientY-drag[1])*0.008));drag=[e.clientX,e.clientY];draw()});
+cv.addEventListener('wheel',e=>{e.preventDefault();dist=Math.max(60,Math.min(500,dist*Math.exp(e.deltaY*0.001)));draw()},{passive:false});
+for(const id of ['ex','s0','s1','s2','cut'])document.getElementById(id).addEventListener('input',draw);
+addEventListener('resize',draw);draw();
+</script></body></html>
