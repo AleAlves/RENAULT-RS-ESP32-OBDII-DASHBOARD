@@ -1,94 +1,92 @@
-# Renault Sandero RS — painel OBD-II com ESP32
+# Renault Sandero RS — ESP32 OBD-II dashboard
 
-Um painel de bordo extra para o **Renault Sandero RS 2.0 (F4R, 6 marchas)**: uma placa **ESP32-2432S028** ("Cheap Yellow Display", tela de 2,8" com toque) lê o carro por um adaptador **ELM327 Bluetooth** e mostra giro, marcha, temperaturas, bateria e combustível, com avisos em símbolos.
+An extra dashboard for the **Renault Sandero RS 2.0 (F4R, 6-speed)**: an **ESP32-2432S028** board (the "Cheap Yellow Display", a 2.8" touch screen) reads the car through a **Bluetooth ELM327** adapter and shows RPM, gear, temperatures, battery and fuel, with warning symbols.
 
-> **Estado do projeto (dezembro de 2026):** o firmware compila e roda na placa, e as telas, os avisos, os idiomas e o pareamento foram feitos e gravados. **O teste dentro do carro ainda não foi concluído** (a primeira tentativa não conectou, o que motivou o pareamento atual). Trate tudo que depende do carro (conexão, marchas, avisos) como **não validado na prática**. O projeto é pessoal, em português, e vem sem garantia.
+> **Project status (December 2026):** the firmware builds and runs on the board. The screens, warnings, languages and the pairing flow are done and flashed. **The in-car test is not finished yet** (the first attempt did not connect, which led to the current pairing flow). Treat everything that depends on the car (connection, gear detection, warnings) as **not validated in practice**. This is a personal project and comes with no warranty.
 
 <p align="center">
-  <img src="docs/img/tela1-logger.png" width="32%" alt="Tela 1: logger">
-  <img src="docs/img/tela2-barras.png" width="32%" alt="Tela 2: barras">
-  <img src="docs/img/tela3-todos-os-dados.png" width="32%" alt="Tela 3: todos os dados">
+  <img src="docs/img/tela1-logger.png" width="32%" alt="Screen 1: logger">
+  <img src="docs/img/tela2-barras.png" width="32%" alt="Screen 2: bars">
+  <img src="docs/img/tela3-todos-os-dados.png" width="32%" alt="Screen 3: all data">
 </p>
 
-> **Sobre as imagens:** são capturas do que o próprio firmware desenha (320x240, ampliadas 2x), tiradas da placa em **modo demonstração**, com dados fictícios. No LCD real as cores aparecem mais claras por causa do backlight, e a lista de pareamento mostra aparelhos de exemplo. Não são fotos da placa no carro.
+> **About the images:** they are captures of what the firmware itself draws (320x240, scaled 2x), taken from the board in **demo mode** with fake data. On the real LCD the colors look lighter because of the backlight, and the pairing list shows example devices. They are not photos of the board in the car. The interface is shown in Portuguese, the default language; English and French are selectable in the settings.
 
-## O que ele faz
+## What it does
 
-- **Lê só o que importa, só leitura.** Fala com o carro por comandos AT e pelo modo 01 do OBD-II (dados em tempo real). Não apaga códigos nem escreve na central.
-- **Três telas de dados** (toque curto troca de tela; a tela escolhida é lembrada ao ligar) e uma tela de ajustes (toque longo de 1,5 s).
-- **Marcha calculada** a partir de rotação e velocidade, já com a tabela de fábrica do RS 2.0. A calibração no carro é só um ajuste fino opcional.
-- **Avisos em símbolos, sem texto, monocromático**: cada símbolo tem lugar fixo na tela e fica aceso ou apagado (nada pisca, exceto o quadro da marcha no corte).
-- **Três idiomas**: português, inglês e francês, trocados nos ajustes.
-- **Pareamento pela própria placa**: ela procura os aparelhos Bluetooth, lista, você escolhe o adaptador e digita a senha num teclado numérico na tela. Não precisa de celular.
-- **Registro (log) na tela** com o que aconteceu na ligação ao carro, útil para diagnosticar sem notebook.
-- **Brilho** manual ou automático (sensor de luz da placa), com resposta instantânea.
+- **Read-only.** It talks to the car with AT commands and OBD-II mode 01 (live data). It never clears codes or writes to the ECU.
+- **Three data screens** (a short tap switches screen; the chosen screen is remembered at power-up) and a settings screen (long press, 1.5 s).
+- **Calculated gear** from RPM and speed, using the factory RS 2.0 ratio table. Calibrating in the car is only an optional fine-tune.
+- **Warnings as symbols, no text, monochrome.** Each symbol has a fixed place and is either lit or ghosted (nothing blinks, except the gear box at the rev cut).
+- **Three languages:** Portuguese, English and French, switched in the settings.
+- **On-board pairing.** The board scans for Bluetooth devices, lists them, you pick the adapter and type the PIN on an on-screen numeric keypad. No phone needed.
+- **On-screen log** of what happened on the link to the car, so you can diagnose without a laptop.
+- **Brightness** manual or automatic (the board's light sensor), with an instant response.
 
-## As telas
+## The screens
 
-| Tela 1 — normal | Tela 1 — avisos (água, bateria e tanque) |
+| Screen 1 — normal | Screen 1 — warnings (water, battery, fuel) |
 |---|---|
-| ![Tela 1](docs/img/tela1-logger.png) | ![Tela 1 com avisos](docs/img/tela1-avisos.png) |
+| ![Screen 1](docs/img/tela1-logger.png) | ![Screen 1 with warnings](docs/img/tela1-avisos.png) |
 
-| Tela 2 — normal | Tela 2 — avisos |
+| Screen 2 — normal | Screen 2 — warnings |
 |---|---|
-| ![Tela 2](docs/img/tela2-barras.png) | ![Tela 2 com avisos](docs/img/tela2-avisos.png) |
+| ![Screen 2](docs/img/tela2-barras.png) | ![Screen 2 with warnings](docs/img/tela2-avisos.png) |
 
-| Tela 3 — todos os dados | Ajustes |
+| Screen 3 — all data | Settings |
 |---|---|
-| ![Tela 3](docs/img/tela3-todos-os-dados.png) | ![Ajustes](docs/img/ajustes.png) |
+| ![Screen 3](docs/img/tela3-todos-os-dados.png) | ![Settings](docs/img/ajustes.png) |
 
-| Pareamento — lista | Pareamento — senha |
+| Pairing — device list | Pairing — PIN |
 |---|---|
-| ![Lista](docs/img/pareamento-lista.png) | ![Teclado](docs/img/pareamento-senha.png) |
+| ![Device list](docs/img/pareamento-lista.png) | ![Keypad](docs/img/pareamento-senha.png) |
 
-| Registro |
+| Log |
 |---|
-| ![Registro](docs/img/registro.png) |
+| ![Log](docs/img/registro.png) |
 
-Resumo de cada uma:
-
-| Tela | O que mostra |
+| Screen | What it shows |
 |---|---|
-| **1 — logger** | Conta-giros em arco com a faixa de troca, marcha em dígitos grandes, água, óleo, bateria e combustível, e uma faixa fixa de 5 símbolos de aviso. |
-| **2 — barras** | Barras de água, óleo, bateria e tanque, a marcha num quadro (que pisca perto do corte) e os símbolos de aviso em grade 2x2. |
-| **3 — tudo** | Doze valores: água, óleo, admissão, ambiente, bateria, combustível, carga, avanço, lambda, correções de combustível curta e longa, e tempo de motor ligado. |
-| **Ajustes** | Brilho (manual/auto), fundo (apagado ou iluminado, com escolha de cor), idioma, calibrar marchas, Bluetooth (refazer pareamento), registro e sair. |
-| **Pareamento** | Lista dos aparelhos Bluetooth achados (os que parecem adaptador primeiro) e teclado numérico para a senha. |
-| **Registro** | As últimas 24 ocorrências da ligação, guardadas na flash. |
+| **1 — logger** | Arc tachometer with the shift band, big gear digit, water, oil, battery and fuel, and a fixed strip of 5 warning symbols. |
+| **2 — bars** | Bars for water, oil, battery and tank, the gear in a box (which flashes near the cut) and the warning symbols in a fixed 2x2 grid. |
+| **3 — everything** | Twelve values: water, oil, intake, ambient, battery, fuel, load, spark advance, lambda, short and long fuel trim, and engine run time. |
+| **Settings** | Brightness (manual/auto), background (off or lit, with a color choice), language, calibrate gears, Bluetooth (redo pairing), log and exit. |
+| **Pairing** | List of the Bluetooth devices found (adapter-looking names first) and a numeric keypad for the PIN. |
+| **Log** | The last 24 events of the link, kept in flash. |
 
-O canto de baixo à direita mostra o estado da ligação (conectando, sem sinal, sem resposta, sem ignição, ligação caiu, sem adaptador, demonstração).
+The bottom-right corner shows the link state (connecting, no signal, no reply, ignition off, link lost, no adapter, demo).
 
-### Avisos
+### Warnings
 
-Os limites ficam em [`firmware/painel/config.h`](firmware/painel/config.h). Valores atuais:
+The limits live in [`firmware/painel/config.h`](firmware/painel/config.h). Current values:
 
-| Símbolo | Acende quando |
+| Symbol | Lights up when |
 |---|---|
-| Conta-giros (corte) | rotação ≥ 5500 rpm (o quadro da marcha na tela 2 pisca) |
-| Termômetro | água ≥ 105 °C |
-| Almotolia | óleo ≥ 130 °C |
-| Bateria | tensão < 12,2 V ou > 15,2 V, com o motor ligado |
-| Bomba de combustível | tanque < 10 % |
+| Tachometer (rev cut) | RPM ≥ 5500 (the gear box on screen 2 flashes) |
+| Thermometer | water ≥ 105 °C |
+| Oil can | oil ≥ 130 °C |
+| Battery | voltage < 12.2 V or > 15.2 V, with the engine running |
+| Fuel pump | tank < 10 % |
 
-O corte de giro real do F4R não foi confirmado (a ficha dá rotação máxima por volta de 6500 rpm); 5500 é a escolha do dono do carro.
+The real F4R rev limiter was not confirmed (the spec sheet gives a maximum around 6500 rpm); 5500 is the author's choice.
 
-### Modo demonstração
+### Demo mode
 
-Ligue a placa **com um dedo na tela** para entrar no modo demonstração: dados fictícios que passam por cenários (normal, tanque baixo, água+bateria+tanque, óleo+bateria alta) a cada 8 s, com o giro subindo até 7000. Serve para ver as telas e os avisos sem o carro.
+Power the board on **with a finger on the screen** to enter demo mode: fake data that cycles through scenes (normal, low fuel, water+battery+fuel, oil+high battery) every 8 s, with the RPM sweeping up to 7000. It is for looking at the screens and warnings without the car.
 
 ## Hardware
 
-| Peça | Detalhe |
+| Part | Detail |
 |---|---|
-| Placa | ESP32-2432S028R (tela 320x240 ST7789 ou ILI9341, toque resistivo XPT2046, sensor de luz no GPIO34). A versão com toque capacitivo (S028C) não está configurada. |
-| Adaptador | ELM327 Bluetooth **clássico** (SPP). Adaptadores só BLE não funcionam com este firmware. |
-| Alimentação | USB-C da placa (5 V do carro). |
+| Board | ESP32-2432S028R (320x240 ST7789 or ILI9341 display, XPT2046 resistive touch, light sensor on GPIO34). The capacitive-touch version (S028C) is not configured. |
+| Adapter | **Classic** Bluetooth ELM327 (SPP). BLE-only adapters do not work with this firmware. |
+| Power | The board's USB-C (5 V from the car). |
 
-Alguns lotes da placa usam outro controlador de tela, e o toque precisa de calibração própria: veja `PANEL_ST7789`, `INVERT_COLORS` e `TOUCH_CAL` em `config.h`.
+Some batches of the board use a different display controller, and the touch needs its own calibration: see `PANEL_ST7789`, `INVERT_COLORS` and `TOUCH_CAL` in `config.h`.
 
-## Como compilar e gravar
+## Build and flash
 
-Requisitos: **arduino-cli** (ou a Arduino IDE), núcleo **esp32:esp32 2.0.17** e a biblioteca **LovyanGFX 1.2.x**.
+Requirements: **arduino-cli** (or the Arduino IDE), the **esp32:esp32 2.0.17** core and the **LovyanGFX 1.2.x** library.
 
 ```powershell
 arduino-cli core install esp32:esp32@2.0.17
@@ -97,68 +95,62 @@ arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=huge_app firmware/p
 arduino-cli upload -p COM6 --fqbn esp32:esp32:esp32:PartitionScheme=huge_app firmware/painel
 ```
 
-Troque `COM6` pela porta da sua placa. O esquema de partição `huge_app` é necessário (o firmware tem cerca de 1,2 MB).
+Replace `COM6` with your board's port. The `huge_app` partition scheme is required (the firmware is about 1.2 MB).
 
-## Primeiro uso: parear o adaptador
+## First use: pairing the adapter
 
-1. Ligue o adaptador na tomada OBD do carro, com a ignição ou o acessório ligado, e **desligue-o do celular** (ele só aceita uma conexão por vez).
-2. Ligue a placa. Sem adaptador guardado, ela abre sozinha a tela de pareamento e começa a buscar (uns 10 s). Se não achar nada, busca de novo sozinha; o botão **BUSCAR** repete.
-3. Toque no adaptador (nomes com OBD, ELM, VLINK, SCAN ou VGATE aparecem primeiro).
-4. Digite a senha (normalmente 1234 ou 0000; vazia vale 1234) e toque em **OK**.
-5. Ao conectar, a placa guarda endereço, senha e nome na flash e volta aos dados. Nas próximas vezes conecta direto.
+1. Plug the adapter into the car's OBD port with the ignition or accessory on, and **disconnect it from your phone** (it only accepts one connection at a time).
+2. Power the board. With no saved adapter it opens the pairing screen by itself and starts scanning (about 10 s). If nothing is found it scans again on its own; **SCAN** repeats it manually.
+3. Tap the adapter (names containing OBD, ELM, VLINK, SCAN or VGATE are listed first).
+4. Type the PIN (usually 1234 or 0000; an empty PIN means 1234) and tap **OK**.
+5. On success the board saves the address, PIN and name in flash and goes back to the data screens. Next time it connects directly.
 
-Para trocar de adaptador: **Ajustes → BLUETOOTH → REFAZER** (apaga o adaptador guardado e reinicia a placa).
+To change the adapter: **Settings → BLUETOOTH → REDO** (clears the saved adapter and restarts the board).
 
-A placa se esconde de outros aparelhos (não aparece no Bluetooth do celular): ela é quem procura o adaptador. A conexão segue a mesma ordem do app de diagnóstico Android deste repositório: primeiro a conexão segura (com senha) e, se falhar, a aberta, porque vários clones só aceitam a segunda.
+The board hides itself from other devices (it does not show up in your phone's Bluetooth list): it is the one that looks for the adapter. The connection uses the same order as the Android diagnostic app in this repository: secure connection first (with the PIN) and, if that fails, the open one, because many clones only accept the latter.
 
-### Se não conectar
+### If it does not connect
 
-Abra **Ajustes → REGISTRO**. Cada linha é um evento com o dado que o explica, por exemplo `BT viu 3: OBDII`, `BT OBDII: segura não, aberta não` (a conexão falhou em cada etapa), `carro ligado: CAN 11/500`, `adaptador não respondeu a ATZ` ou `Bluetooth caiu após 42 s`. A placa também escreve a busca e a conexão na serial (115200 baud), com endereço e nome de cada aparelho.
+Open **Settings → LOG**. Every line is an event with the data that explains it, for example `BT saw 3: OBDII`, `BT OBDII: secure no, open no` (the link failed at each stage), `car linked: CAN 11/500`, `adapter did not answer ATZ` or `Bluetooth lost after 42 s`. The board also writes the scan and the connection to the serial port (115200 baud), with the address and name of each device.
 
-## Marchas
+## Gears
 
-A tabela de fábrica do RS 2.0 está em [`gear.h`](firmware/painel/gear.h): relações 3,73 / 2,10 / 1,63 / 1,29 / 1,02 / 0,81, diferencial 4,12 e pneu 205/45 R17. A marcha é a relação mais próxima de rotação ÷ velocidade. Como a tabela é teórica (pneu nominal), confira na estrada. A calibração opcional (Ajustes → CALIBRAR) só substitui a de fábrica depois de aprender as 6 marchas; cortar a energia no meio mantém a anterior.
+The factory RS 2.0 table is in [`gear.h`](firmware/painel/gear.h): ratios 3.73 / 2.10 / 1.63 / 1.29 / 1.02 / 0.81, final drive 4.12 and 205/45 R17 tyres. The gear is the ratio closest to RPM ÷ speed. Because the table is theoretical (nominal tyre), check it on the road. The optional calibration (Settings → CALIBRATE) only replaces the factory table after all 6 gears have been learned; cutting the power halfway keeps the previous one.
 
-## Estrutura do repositório
+## Repository layout
 
 ```
-firmware/painel/   firmware Arduino (painel.ino, telas, idiomas, OBD, marchas, pareamento)
-tools/             gerador de fontes e logo (make_fonts.py)
-case/              caixa 3D impressa (gerador em Python, STL, gabaritos de teste)
-android/           app Android de diagnóstico (APK sem Gradle)
-obd_probe.py       sonda do ELM327 pelo PC, só biblioteca padrão
-docs/HANDOVER.md   notas do desenvolvimento, em ordem, com decisões e pendências
+firmware/painel/   Arduino firmware (painel.ino, screens, languages, OBD, gears, pairing)
+tools/             font and logo generator (make_fonts.py)
+case/              3D-printed case (Python generators, STL files, test gauges)
+android/           Android diagnostic app (APK built without Gradle)
+obd_probe.py       ELM327 probe for the PC, standard library only
+docs/HANDOVER.md   development notes in order, with decisions and open items (in Portuguese)
 ```
 
-### App Android de diagnóstico
+### Android diagnostic app
 
-Em `android/` há um app simples (Java, sem dependências) que conecta ao adaptador já pareado no celular, lista os dados que o carro informa, mede a velocidade de leitura e compartilha um relatório. Foi o que mostrou que o adaptador funciona e serviu de referência para a ordem de conexão do firmware. Gere o APK com `android/build.ps1` (precisa do Android SDK).
+`android/` has a small app (Java, no dependencies) that connects to the adapter already paired on the phone, lists the data the car reports, measures the read rate and shares a report. It is what showed that the adapter works, and it served as the reference for the firmware's connection order. Build the APK with `android/build.ps1` (needs the Android SDK).
 
-### Caixa
+### Case
 
-| Montada | Aberta (base, placa e moldura) |
+| Assembled | Open (base, board and bezel) |
 |---|---|
-| ![Caixa montada](docs/img/caixa-montada.png) | ![Caixa aberta](docs/img/caixa-aberta.png) |
+| ![Case assembled](docs/img/caixa-montada.png) | ![Case open](docs/img/caixa-aberta.png) |
 
-Previews gerados por `case/caixinha/make_case.py` a partir do modelo atual.
+Previews generated by `case/caixinha/make_case.py` from the current model.
 
-Em `case/` estão os geradores (Python: trimesh, manifold3d, numpy, scipy, pillow) e os STL da caixa (moldura, base, suporte), mais peças de gabarito para provar na placa as medidas que ainda eram palpite. **Nada disso foi validado imprimindo**; veja as pendências em `docs/HANDOVER.md`. Material de teste: PETG; para o carro, ASA (PETG amolece perto de 75–80 °C).
+`case/` has the generators (Python: trimesh, manifold3d, numpy, scipy, pillow) and the case STL files (bezel, base, stand), plus gauge parts to prove on the real board the measurements that were still guesses. **None of it has been validated by printing**; see the open items in `docs/HANDOVER.md`. Test material: PETG; for the car, ASA (PETG softens around 75–80 °C).
 
-## Pendências conhecidas
+## Open items
 
-- Validar no carro: conexão, leitura estável, calibração e conferência das marchas, lambda.
-- Imprimir e testar a caixa.
-- Fotos reais da placa (as imagens do README são capturas do firmware).
-- Modo diagnóstico (ler códigos de falha, modo 03) foi considerado e **não foi iniciado**.
+- Validate in the car: connection, stable reading, gear calibration and check, lambda.
+- Print and test the case.
+- Real photos of the board (the images in this README are captures of the firmware).
+- A diagnostic mode (reading trouble codes, mode 03) was considered and **has not been started**.
 
-## Aviso e licença
+## Disclaimer and license
 
-- Código sob **GPL-3.0** (veja [`LICENSE`](LICENSE)). A fonte de letras é a Inter (SIL Open Font License).
-- Projeto pessoal e independente, **sem relação com a Renault**. "Renault", "Renault Sport" e "Sandero" são marcas dos seus donos. O logotipo usado na faixa inferior (`tools/renault_sport.png`, embutido em `fonts.h`) é uso pessoal e **não é licenciado por este projeto**; troque-o antes de redistribuir fora de uso pessoal.
-- O firmware só lê dados do carro, mas use por sua conta e risco: não olhe a tela dirigindo e não confie nele para decisões de segurança.
-
----
-
-## English summary
-
-A personal dashboard for a Renault Sandero RS 2.0 (F4R): an ESP32-2432S028 touch display reads the car through a classic-Bluetooth ELM327 adapter and shows RPM, calculated gear, temperatures, battery and fuel, with monochrome warning symbols, three screens, three UI languages (PT/EN/FR) and an on-board Bluetooth pairing flow (scan, pick the adapter, type the PIN on a keypad). Read-only OBD-II (mode 01). Includes a 3D-printable case generator and an Android diagnostic app. **Not yet validated in the car.** Build with arduino-cli (`esp32:esp32` 2.0.17, LovyanGFX, partition scheme `huge_app`); see the commands above. GPL-3.0.
+- Code under **GPL-3.0** (see [`LICENSE`](LICENSE)). The letter font is Inter (SIL Open Font License).
+- Personal, independent project, **not affiliated with Renault**. "Renault", "Renault Sport" and "Sandero" are trademarks of their owners. The logo used in the bottom strip (`tools/renault_sport.png`, embedded in `fonts.h`) is for personal use and is **not licensed by this project**; replace it before redistributing beyond personal use.
+- The firmware only reads data from the car, but use it at your own risk: do not look at the screen while driving and do not rely on it for safety decisions.
