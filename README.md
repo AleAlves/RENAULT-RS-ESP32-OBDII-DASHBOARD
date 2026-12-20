@@ -4,7 +4,13 @@ Um painel de bordo extra para o **Renault Sandero RS 2.0 (F4R, 6 marchas)**: uma
 
 > **Estado do projeto (dezembro de 2026):** o firmware compila e roda na placa, e as telas, os avisos, os idiomas e o pareamento foram feitos e gravados. **O teste dentro do carro ainda não foi concluído** (a primeira tentativa não conectou, o que motivou o pareamento atual). Trate tudo que depende do carro (conexão, marchas, avisos) como **não validado na prática**. O projeto é pessoal, em português, e vem sem garantia.
 
-<!-- Fotos das telas: adicione em docs/img/ e referencie aqui. -->
+<p align="center">
+  <img src="docs/img/tela1-logger.png" width="32%" alt="Tela 1: logger">
+  <img src="docs/img/tela2-barras.png" width="32%" alt="Tela 2: barras">
+  <img src="docs/img/tela3-todos-os-dados.png" width="32%" alt="Tela 3: todos os dados">
+</p>
+
+> **Sobre as imagens:** são capturas do que o próprio firmware desenha (320x240, ampliadas 2x), tiradas da placa em **modo demonstração**, com dados fictícios. No LCD real as cores aparecem mais claras por causa do backlight, e a lista de pareamento mostra aparelhos de exemplo. Não são fotos da placa no carro.
 
 ## O que ele faz
 
@@ -18,6 +24,28 @@ Um painel de bordo extra para o **Renault Sandero RS 2.0 (F4R, 6 marchas)**: uma
 - **Brilho** manual ou automático (sensor de luz da placa), com resposta instantânea.
 
 ## As telas
+
+| Tela 1 — normal | Tela 1 — avisos (água, bateria e tanque) |
+|---|---|
+| ![Tela 1](docs/img/tela1-logger.png) | ![Tela 1 com avisos](docs/img/tela1-avisos.png) |
+
+| Tela 2 — normal | Tela 2 — avisos |
+|---|---|
+| ![Tela 2](docs/img/tela2-barras.png) | ![Tela 2 com avisos](docs/img/tela2-avisos.png) |
+
+| Tela 3 — todos os dados | Ajustes |
+|---|---|
+| ![Tela 3](docs/img/tela3-todos-os-dados.png) | ![Ajustes](docs/img/ajustes.png) |
+
+| Pareamento — lista | Pareamento — senha |
+|---|---|
+| ![Lista](docs/img/pareamento-lista.png) | ![Teclado](docs/img/pareamento-senha.png) |
+
+| Registro |
+|---|
+| ![Registro](docs/img/registro.png) |
+
+Resumo de cada uma:
 
 | Tela | O que mostra |
 |---|---|
@@ -108,13 +136,19 @@ Em `android/` há um app simples (Java, sem dependências) que conecta ao adapta
 
 ### Caixa
 
+| Montada | Aberta (base, placa e moldura) |
+|---|---|
+| ![Caixa montada](docs/img/caixa-montada.png) | ![Caixa aberta](docs/img/caixa-aberta.png) |
+
+Previews gerados por `case/caixinha/make_case.py` a partir do modelo atual.
+
 Em `case/` estão os geradores (Python: trimesh, manifold3d, numpy, scipy, pillow) e os STL da caixa (moldura, base, suporte), mais peças de gabarito para provar na placa as medidas que ainda eram palpite. **Nada disso foi validado imprimindo**; veja as pendências em `docs/HANDOVER.md`. Material de teste: PETG; para o carro, ASA (PETG amolece perto de 75–80 °C).
 
 ## Pendências conhecidas
 
 - Validar no carro: conexão, leitura estável, calibração e conferência das marchas, lambda.
 - Imprimir e testar a caixa.
-- Fotos das telas para este README.
+- Fotos reais da placa (as imagens do README são capturas do firmware).
 - Modo diagnóstico (ler códigos de falha, modo 03) foi considerado e **não foi iniciado**.
 
 ## Aviso e licença
