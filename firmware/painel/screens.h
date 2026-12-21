@@ -10,6 +10,7 @@
 #include "fonts.h"
 #include "lang.h"
 #include "log.h"
+#include "diag.h"
 
 // Mistura duas cores: percent = 0 dá a, 100 dá b.
 constexpr uint32_t mix(uint32_t a, uint32_t b, int percent) {
@@ -38,7 +39,7 @@ static uint32_t PANEL = LOOKS[0].panel, DARK = LOOKS[0].dark, GHOST = LOOKS[0].g
 // O que o carro informa. NAN quer dizer "não sei": aparece como "--".
 struct Values {
   float rpm = NAN, speed = NAN, coolant = NAN, oil = NAN, intake = NAN, ambient = NAN;
-  float volts = NAN, fuel = NAN, load = NAN, advance = NAN, lambda = NAN;
+  float volts = NAN, fuel = NAN, load = NAN, advance = NAN, o2Pre = NAN, o2Post = NAN;
   float shortTrim = NAN, longTrim = NAN, runtime = NAN;
 };
 
@@ -78,19 +79,23 @@ struct View : Values {
   char pairInfo[PAIR_ROWS][12] = {};
   char pairPin[PIN_MAX + 1] = "";
   char pairTitle[24] = "";
+  // Tela de diagnóstico: o que foi lido e se há ligação com o carro (sem ela o pedido fica esperando).
+  const Diagnosis *diag = nullptr;
+  uint32_t diagVersion = 0;
+  bool carLinked = false;
 };
 
 class Screens {
 public:
   static constexpr int COUNT = 3;
   static constexpr int FULL = 2; // a tela com todos os dados
-  static constexpr int SETTINGS = 3, LOGS = 4, PAIR_LIST = 5, PAIR_PIN = 6; // ficam fora do rodízio de toques
+  static constexpr int SETTINGS = 3, LOGS = 4, PAIR_LIST = 5, PAIR_PIN = 6, DIAG = 7; // ficam fora do rodízio de toques
   static constexpr int BRIGHT_STEPS = 8;
   static constexpr int DOT_MS = 250, DOT_PHASES = 4; // o pontinho aceso anda de um em um; na quarta fase todos apagam
 
   // PICK_TINT_0 tem que ser o último: a cor escolhida é PICK_TINT_0 + o número dela.
   enum Tap {
-    NONE, DIM, BRIGHTEN, PICK_DARK, PICK_LIT, TOGGLE_AUTO, CALIBRATE, OPEN_LOGS, BACK, EXIT, NEXT_LANGUAGE,
+    NONE, DIM, BRIGHTEN, PICK_DARK, PICK_LIT, TOGGLE_AUTO, CALIBRATE, OPEN_LOGS, OPEN_DIAG, DIAG_READ, BACK, EXIT, NEXT_LANGUAGE,
     PAIR_RESET, PAIR_RESCAN, PAIR_PAGE, PAIR_CLOSE, KEY_DEL, KEY_OK, KEY_BACK,
     PAIR_ROW_0, PAIR_ROW_1, PAIR_ROW_2, PAIR_ROW_3, // PAIR_ROWS linhas, uma depois da outra
     KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9,
@@ -103,19 +108,14 @@ public:
     for (String &s : cache) s = "\x01"; // força redesenhar tudo
     memset(tachInk, 0xff, sizeof tachInk);
     if (screen == LOGS) logScroll = 0;
+    if (screen == DIAG) diagScroll = 0;
     // Sem o preto no meio: o fundo cobre a tela inteira de qualquer jeito. A luz apaga enquanto a tela é refeita
     // e só volta a subir depois do primeiro update(), que já traz os números; assim a troca não aparece em etapas.
     fadeTo(0);
     fadePending = true;
-    fill(0, 0, WINDOW_W, WINDOW_H, PANEL);
-    if (screen == 0) loggerFrame();
-    else if (screen == 1) barsFrame();
-    else if (screen == SETTINGS) settingsFrame();
-    else if (screen == LOGS) logsFrame();
-    else if (screen == PAIR_LIST) pairFrame();
-    else if (screen == PAIR_PIN) keypadFrame();
-    else fullFrame();
-    if (!inMenu()) label("\x01", WINDOW_W / 2, BRAND_Y, CENTER, DARK, PANEL, WORDMARK);
+    updated = false;
+    dotActive = false; // a tela vai ser refeita inteira
+    paintFrames();
   }
 
   int current() const { return screen; }
@@ -138,6 +138,11 @@ public:
       const int last = max(0, (logCount - 1) / LOG_ROWS * LOG_ROWS); // a primeira linha da última página
       if (inside(x, y, newerBox())) logScroll = max(0, logScroll - LOG_ROWS);
       if (inside(x, y, olderBox())) logScroll = min(last, logScroll + LOG_ROWS);
+      return inside(x, y, backBox()) ? BACK : NONE;
+    }
+    if (screen == DIAG) {
+      if (inside(x, y, newerBox())) return DIAG_READ;
+      if (inside(x, y, olderBox())) diagScroll = diagScroll + DIAG_ROWS < diagCount ? diagScroll + DIAG_ROWS : 0;
       return inside(x, y, backBox()) ? BACK : NONE;
     }
     if (screen == PAIR_LIST) {
@@ -163,25 +168,57 @@ public:
     if (inside(x, y, calibrateBox())) return CALIBRATE;
     if (inside(x, y, pairBox())) return PAIR_RESET;
     if (inside(x, y, logsBox())) return OPEN_LOGS;
+    if (inside(x, y, diagBox())) return OPEN_DIAG;
     if (inside(x, y, exitBox())) return EXIT;
     if (inside(x, y, languageBox())) return NEXT_LANGUAGE;
     return NONE;
   }
 
   void update(const View &v) {
+    lastView = v;
+    updated = true;
     lcd.startWrite();
-    if (screen == 0) logger(v);
-    else if (screen == 1) bars(v);
-    else if (screen == SETTINGS) settings(v);
-    else if (screen == LOGS) logs(v);
-    else if (screen == PAIR_LIST) pairList(v);
-    else if (screen == PAIR_PIN) keypad(v);
-    else full(v);
+    paintBody(v);
     lcd.endWrite();
     if (fadePending) {
       fadePending = false;
       fadeTo(backlight);
     }
+  }
+
+  // O dedo encostou em (x, y): um ponto no lugar do toque, como feedback. Nos menus ele é desfeito em release() e a tela
+  // volta como estava; nas telas de dados não há como apagá-lo, mas o toque troca a tela em seguida.
+  void press(int x, int y) {
+    if (fadePending || !updated) return; // a tela ainda está sendo refeita
+    y -= WINDOW_Y;
+    release();
+    if (!inMenu()) {
+      lcd.fillCircle(x, y + WINDOW_Y, DOT_R, DARK);
+      return;
+    }
+    // pega a imagem do quadrado em volta do ponto, refazendo a tela na memória (a tela não pode ser lida de volta)
+    dotX = constrain(x - DOT_BOX / 2, 0, WINDOW_W - DOT_BOX);
+    dotY = constrain(y - DOT_BOX / 2, 0, WINDOW_H - DOT_BOX);
+    cap = dotSaved;
+    capX = dotX;
+    capY = dotY;
+    capW = capH = DOT_BOX;
+    for (String &c : cache) c = "\x01"; // tudo é desenhado de novo, agora só para a memória
+    memset(tachInk, 0xff, sizeof tachInk);
+    paintFrames();
+    paintBody(lastView);
+    cap = nullptr;
+    dotActive = true;
+    lcd.fillCircle(x, y + WINDOW_Y, DOT_R, DARK);
+  }
+
+  // O dedo saiu: devolve o que estava sob o ponto.
+  void release() {
+    if (!dotActive) return;
+    dotActive = false;
+    lcd.startWrite();
+    lcd.pushImage(dotX, dotY + WINDOW_Y, DOT_BOX, DOT_BOX, dotSaved);
+    lcd.endWrite();
   }
 
   // O brilho que o usuário escolheu (0 a 255). É para onde a luz volta depois de uma troca de tela.
@@ -238,8 +275,33 @@ private:
   uint8_t tachInk[TICKS];
 
   // Coordenadas sempre relativas à janela.
-  void fill(int x, int y, int w, int h, uint32_t color) { lcd.fillRect(x, y + WINDOW_Y, w, h, color); }
-  void frame(int x, int y, int w, int h, uint32_t color) { lcd.drawRect(x, y + WINDOW_Y, w, h, color); }
+  // Com "cap" ligado, o desenho vai para uma imagem na memória (a região de um botão) em vez de ir para a tela: é como
+  // se pega o que está sob o botão, já que a tela não pode ser lida de volta.
+  void fill(int x, int y, int w, int h, uint32_t color) {
+    if (cap) capFill(x, y, w, h, color);
+    else lcd.fillRect(x, y + WINDOW_Y, w, h, color);
+  }
+  void frame(int x, int y, int w, int h, uint32_t color) {
+    if (cap) {
+      capFill(x, y, w, 1, color);
+      capFill(x, y + h - 1, w, 1, color);
+      capFill(x, y, 1, h, color);
+      capFill(x + w - 1, y, 1, h, color);
+    } else {
+      lcd.drawRect(x, y + WINDOW_Y, w, h, color);
+    }
+  }
+  void pushRow(int x, int y, int w, const lgfx::rgb888_t *line) {
+    if (!cap) {
+      lcd.pushImage(x, y + WINDOW_Y, w, 1, line);
+      return;
+    }
+    if (y < capY || y >= capY + capH) return;
+    for (int i = 0; i < w; i++) {
+      const int px = x + i;
+      if (px >= capX && px < capX + capW) cap[(y - capY) * capW + (px - capX)] = lgfx::rgb565_t(line[i].r, line[i].g, line[i].b);
+    }
+  }
 
   static lgfx::rgb888_t blend(uint32_t back, uint32_t ink, int weight, int total) {
     auto channel = [&](int shift) {
@@ -274,6 +336,7 @@ private:
                  int w, int h) {
     static uint8_t alpha[WINDOW_W];
     static lgfx::rgb888_t line[WINDOW_W];
+    if (w > WINDOW_W) w = WINDOW_W; // um texto comprido demais é cortado, nunca estoura o buffer da linha
     for (int py = y; py < y + h; py++) {
       memset(alpha, 0, w);
       const char *s = text;
@@ -293,7 +356,7 @@ private:
         at += g->advance;
       }
       for (int i = 0; i < w; i++) line[i] = blend(back, ink, alpha[i], 15);
-      lcd.pushImage(x, py + WINDOW_Y, w, 1, line);
+      pushRow(x, py, w, line);
     }
   }
 
@@ -438,7 +501,7 @@ private:
         constexpr int TOTAL = SAMPLES * SAMPLES;
         line[px] = lgfx::rgb888_t(r / TOTAL, g / TOTAL, b / TOTAL);
       }
-      lcd.pushImage(x, y + py + WINDOW_Y, w, 1, line);
+      pushRow(x, y + py, w, line);
     }
   }
 
@@ -534,7 +597,7 @@ private:
             hit += inIcon(kind, (px + (sx + 0.5f) / N) / size, (py + (sy + 0.5f) / N) / size);
         line[px] = blend(back, ink, hit, N * N);
       }
-      lcd.pushImage(x, y + py + WINDOW_Y, size, 1, line);
+      pushRow(x, y + py, size, line);
     }
   }
 
@@ -666,7 +729,8 @@ private:
   static Box plusBox() { return {264, 40, 52, 50}; }
   static Box calibrateBox() { return {8, 176, 76, 54}; }
   static Box pairBox() { return {88, 176, 76, 54}; }
-  static Box logsBox() { return {168, 176, 76, 54}; }
+  static Box logsBox() { return {168, 176, 76, 26}; }
+  static Box diagBox() { return {168, 204, 76, 26}; }
   static Box exitBox() { return {248, 176, 64, 54}; }
   static Box languageBox() { return {110, 2, 96, 22}; } // no cabeçalho, entre o título e a marca
   // O fundo: apagado ou iluminado, e abaixo as cores da luz (uma amostra de cada, na cor que ela dá).
@@ -681,6 +745,49 @@ private:
   static Box olderBox() { return {110, 206, 98, 30}; }
   static Box backBox() { return {212, 206, 100, 30}; }
   static bool inside(int x, int y, const Box &b) { return x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h; }
+
+  // ---------- feedback de toque ----------
+  static constexpr int DOT_R = 7, DOT_BOX = 2 * DOT_R + 2; // o ponto do toque e o quadrado que se guarda sob ele
+  lgfx::rgb565_t dotSaved[DOT_BOX * DOT_BOX];                 // o que estava sob o ponto
+  bool dotActive = false;
+  int dotX = 0, dotY = 0;
+  lgfx::rgb565_t *cap = nullptr;              // onde o desenho cai enquanto se pega a imagem de um botão
+  int capX = 0, capY = 0, capW = 0, capH = 0; // a região dessa imagem
+  View lastView;                              // o último quadro, para refazer a tela na memória
+  bool updated = false;                       // já houve um update() desde o último show()
+
+  void capFill(int x, int y, int w, int h, uint32_t color) {
+    const int x0 = max(x, capX), y0 = max(y, capY), x1 = min(x + w, capX + capW), y1 = min(y + h, capY + capH);
+    const lgfx::rgb565_t c((color >> 16) & 255, (color >> 8) & 255, color & 255);
+    for (int yy = y0; yy < y1; yy++)
+      for (int xx = x0; xx < x1; xx++) cap[(yy - capY) * capW + (xx - capX)] = c;
+  }
+
+  // A tela inteira: fundo e partes fixas; e depois os valores. update() e show() usam as mesmas duas.
+  void paintFrames() {
+    fill(0, 0, WINDOW_W, WINDOW_H, PANEL);
+    if (screen == 0) loggerFrame();
+    else if (screen == 1) barsFrame();
+    else if (screen == SETTINGS) settingsFrame();
+    else if (screen == LOGS) logsFrame();
+    else if (screen == PAIR_LIST) pairFrame();
+    else if (screen == PAIR_PIN) keypadFrame();
+    else if (screen == DIAG) diagFrame();
+    else fullFrame();
+    if (!inMenu()) label("\x01", WINDOW_W / 2, BRAND_Y, CENTER, DARK, PANEL, WORDMARK);
+  }
+
+  void paintBody(const View &v) {
+    if (screen == 0) logger(v);
+    else if (screen == 1) bars(v);
+    else if (screen == SETTINGS) settings(v);
+    else if (screen == LOGS) logs(v);
+    else if (screen == PAIR_LIST) pairList(v);
+    else if (screen == PAIR_PIN) keypad(v);
+    else if (screen == DIAG) diagnosisScreen(v);
+    else full(v);
+  }
+
 
   void button(const Box &b) {
     frame(b.x, b.y, b.w, b.h, DARK);
@@ -702,6 +809,7 @@ private:
     button(calibrateBox());
     button(pairBox());
     button(logsBox());
+    button(diagBox());
     button(exitBox());
     const Box c = calibrateBox();
     label(W->calibrate1, c.x + c.w / 2, c.y + c.h / 2 - 8, CENTER);
@@ -709,6 +817,7 @@ private:
     label(W->pairTitle, pairBox().x + pairBox().w / 2, pairBox().y + pairBox().h / 2 - 8, CENTER);
     label(W->pairReset, pairBox().x + pairBox().w / 2, pairBox().y + pairBox().h / 2 + 8, CENTER);
     label(W->logs, logsBox().x + logsBox().w / 2, logsBox().y + logsBox().h / 2, CENTER);
+    label(W->diagButton, diagBox().x + diagBox().w / 2, diagBox().y + diagBox().h / 2, CENTER);
     label(W->exit, exitBox().x + exitBox().w / 2, exitBox().y + exitBox().h / 2, CENTER);
   }
 
@@ -792,6 +901,61 @@ private:
         snprintf(text, sizeof text, W->light, v.light);
         label(text, 8, MODE_Y + MODE_H / 2 + 17, LEFT, DARK, PANEL, SMALL);
       }
+    }
+  }
+
+  // ---------- diagnóstico: luz de injeção e códigos de falha ----------
+
+  static constexpr int DIAG_ROWS = 5, DIAG_ROW_Y = 70, DIAG_ROW_H = 24;
+  int diagScroll = 0; // quantos códigos já passaram para cima
+  int diagCount = 0;  // quantos códigos há, como a tela viu da última vez
+
+  void diagFrame() {
+    label(W->diagTitle, 8, 12, LEFT);
+    fill(8, 26, 304, 1, DARK);
+    const struct { Box box; const char *text; } buttons[] = {
+        {newerBox(), W->diagAgain}, {olderBox(), W->pairMore}, {backBox(), W->back}};
+    for (const auto &b : buttons) {
+      button(b.box);
+      label(b.text, b.box.x + b.box.w / 2, b.box.y + b.box.h / 2, CENTER);
+    }
+  }
+
+  void diagnosisScreen(const View &v) {
+    static const Diagnosis none;
+    const Diagnosis &d = v.diag ? *v.diag : none;
+    diagCount = d.count;
+    if (!changed(0, String(v.diagVersion) + "/" + String(diagScroll) + "/" + String(v.carLinked))) return;
+    fill(0, 28, WINDOW_W, 174, PANEL);
+    if (d.state != DIAG_DONE) { // ainda não há resposta: ou está lendo, ou não há ligação com o carro
+      label(v.carLinked ? W->diagReading : W->diagNoLink, WINDOW_W / 2, 110, CENTER, DARK, PANEL, SMALL);
+      return;
+    }
+    char text[64];
+    if (d.mil < 0) {
+      label(W->diagNoReply, 8, 40, LEFT);
+    } else {
+      label(d.mil ? W->diagMilOn : W->diagMilOff, 8, 40, LEFT);
+      snprintf(text, sizeof text, W->diagCount, d.milCount);
+      label(text, WINDOW_W - 8, 40, RIGHT);
+    }
+    char withMil[8], sinceClear[8];
+    snprintf(withMil, sizeof withMil, d.kmMil < 0 ? "--" : "%ld", d.kmMil);
+    snprintf(sinceClear, sizeof sinceClear, d.kmClear < 0 ? "--" : "%ld", d.kmClear);
+    snprintf(text, sizeof text, W->diagKm, withMil, sinceClear);
+    label(text, 8, 57, LEFT, DARK, PANEL, SMALL);
+    fill(8, 66, 304, 1, DARK);
+
+    if (!d.count) { // "nenhum código" só quando o carro respondeu; senão é "sem resposta"
+      label(d.storedOk ? W->diagNone : W->diagNoReply, WINDOW_W / 2, 120, CENTER, DARK, PANEL, SMALL);
+      return;
+    }
+    for (int row = 0; row < DIAG_ROWS && diagScroll + row < d.count; row++) {
+      const Code &c = d.codes[diagScroll + row];
+      const int cy = DIAG_ROW_Y + row * DIAG_ROW_H + DIAG_ROW_H / 2;
+      label(c.name, 8, cy, LEFT);
+      label(describe(c.name, language), 64, cy, LEFT, DARK, PANEL, SMALL);
+      if (c.pending) label(W->diagPending, WINDOW_W - 6, cy, RIGHT, DARK, PANEL, SMALL);
     }
   }
 
@@ -896,12 +1060,12 @@ private:
     cell(1, number(v.oil));
     flagLabel(12, W->oilC, cellX(1) + CELL_W / 2, cellY(1) + 9, 56, v.oilCold, SMALL);
     cell(2, number(v.intake));
-    cell(3, number(v.ambient));
+    cell(3, number(v.o2Post, 2));
     cell(4, number(v.volts, 1));
     cell(5, number(v.fuel));
     cell(6, number(v.load));
     cell(7, number(v.advance));
-    cell(8, number(v.lambda, 2));
+    cell(8, number(v.o2Pre, 2));
     cell(9, signedNumber(v.shortTrim));
     cell(10, signedNumber(v.longTrim));
     cell(11, duration(v.runtime));

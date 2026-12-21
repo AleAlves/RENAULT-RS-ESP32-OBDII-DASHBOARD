@@ -55,6 +55,12 @@ volatile bool journalNew = false, journalRepeated = false; // o que ainda não f
 int lastReason = LINK_CONNECTING; // o motivo da última falha; só o núcleo 0 mexe
 volatile bool wantAll = false; // a tela com todos os dados está aberta
 
+// Diagnóstico (luz de injeção e códigos): a tela pede, o núcleo 0 lê entre uma volta e outra, sob diagLock.
+Diagnosis diagnosis;
+portMUX_TYPE diagLock = portMUX_INITIALIZER_UNLOCKED;
+volatile bool diagRequest = false;
+volatile uint32_t diagVersion = 0;
+
 // O adaptador Bluetooth: escolhido na tela de pareamento e guardado na flash (endereço e senha). Sem ele a placa
 // não procura nada sozinha: abre a tela de pareamento. "adapter" é lido pelo núcleo 0 e escrito por ele ao conectar.
 // Etapas da última tentativa de conexão: 1 funcionou, 0 falhou, -1 nem tentou (a anterior já tinha funcionado).
@@ -78,9 +84,9 @@ struct Pairing {
 
 // O que se lê em rodízio. Com menos itens, cada um atualiza mais vezes.
 constexpr uint8_t SIMPLE_PIDS[] = {obd::COOLANT, obd::OIL, obd::VOLTS, obd::FUEL};
-constexpr uint8_t ALL_PIDS[] = {obd::COOLANT, obd::OIL,     obd::INTAKE,     obd::AMBIENT,
+constexpr uint8_t ALL_PIDS[] = {obd::COOLANT, obd::OIL,     obd::INTAKE,     obd::O2_POST,
                                 obd::VOLTS,   obd::FUEL,    obd::LOAD,       obd::ADVANCE,
-                                obd::LAMBDA,  obd::SHORT_TRIM, obd::LONG_TRIM, obd::RUNTIME};
+                                obd::O2_PRE,  obd::SHORT_TRIM, obd::LONG_TRIM, obd::RUNTIME};
 
 void setLink(int state) {
   portENTER_CRITICAL(&carLock);
@@ -153,7 +159,8 @@ void storeValue(const obd::Reading &r) {
     case obd::FUEL: car.fuel = fuel; break;
     case obd::LOAD: car.load = value; break;
     case obd::ADVANCE: car.advance = value; break;
-    case obd::LAMBDA: car.lambda = value; break;
+    case obd::O2_PRE: car.o2Pre = value; break;
+    case obd::O2_POST: car.o2Post = value; break;
     case obd::SHORT_TRIM: car.shortTrim = value; break;
     case obd::LONG_TRIM: car.longTrim = value; break;
     case obd::RUNTIME: car.runtime = value; break;
@@ -173,6 +180,39 @@ String pidCommand(uint8_t pid) {
   char text[8];
   snprintf(text, sizeof text, "01%02X", pid);
   return text;
+}
+
+void publishDiagnosis(const Diagnosis &result) {
+  portENTER_CRITICAL(&diagLock);
+  diagnosis = result;
+  portEXIT_CRITICAL(&diagLock);
+  diagVersion = diagVersion + 1;
+}
+
+// Uma linha no REGISTRO com o resultado, para dar para ler depois.
+void noteDiagnosis(const Diagnosis &result) {
+  char text[LOG_TEXT];
+  if (result.count) {
+    String names;
+    for (int i = 0; i < result.count; i++) names += String(i ? " " : "") + result.codes[i].name;
+    snprintf(text, sizeof text, W->noteCodes, names.c_str());
+  } else {
+    snprintf(text, sizeof text, "%s", result.storedOk ? W->noteNoCodes : W->noteDiagFailed);
+  }
+  note(text);
+}
+
+// Só leitura: status da luz (0101), códigos confirmados (03) e pendentes (07) e os dois contadores de km.
+void readDiagnosis() {
+  std::string status, stored, pending, withMil, sinceClear;
+  ask("0101", status);
+  ask("03", stored);
+  ask("07", pending);
+  ask("0121", withMil);
+  ask("0131", sinceClear);
+  const Diagnosis result = diagnose(status, stored, pending, withMil, sinceClear);
+  publishDiagnosis(result);
+  noteDiagnosis(result);
 }
 
 // Uma sessão inteira com o adaptador; volta quando a ligação cai.
@@ -218,6 +258,11 @@ void session() {
   int failures = 0;
 
   while (bt.connected() && failures < MAX_FAILURES && !pairing.scanRequest && !pairing.connectRequest) {
+    if (diagRequest) {
+      diagRequest = false;
+      readDiagnosis();
+      continue;
+    }
     bool ok;
     if (together) {
       ok = request("010C0D") > 0;
@@ -227,6 +272,8 @@ void session() {
     }
     const uint8_t pid = wantAll ? ALL_PIDS[next % sizeof ALL_PIDS] : SIMPLE_PIDS[next % sizeof SIMPLE_PIDS];
     next++;
+    // a sonda de antes do catalisador oscila depressa: na tela com todos os dados ela é pedida em toda volta
+    if (wantAll && supported[obd::O2_PRE] && pid != obd::O2_PRE) request(pidCommand(obd::O2_PRE) + "1");
     if (supported[pid]) {
       request(pidCommand(pid) + "1");
     } else if (pid == obd::VOLTS && ask("ATRV", reply)) {
@@ -413,7 +460,8 @@ CarData demoData(uint32_t now) {
   d.fuel = scene == 1 || scene == 2 ? 7 : 86;
   d.load = 41;
   d.advance = 4;
-  d.lambda = 1;
+  d.o2Pre = 0.45f + 0.35f * sinf(now / 300.0f); // a de antes do catalisador oscila
+  d.o2Post = 0.66f;                             // a de depois fica quase parada
   d.shortTrim = -3;
   d.longTrim = 2;
   d.runtime = now / 1000;
@@ -525,6 +573,16 @@ void fillPairView(View &v) {
   snprintf(v.pairTitle, sizeof v.pairTitle, "%s", pairing.chosen.name);
 }
 
+// A tela pede uma leitura nova. Na demonstração não há carro: respostas de mentira passam pela mesma interpretação.
+uint32_t diagAskedAt = 0;
+void requestDiagnosis() {
+  Diagnosis reading;
+  reading.state = DIAG_READING;
+  publishDiagnosis(reading);
+  diagAskedAt = millis();
+  diagRequest = true;
+}
+
 void handleTap(int32_t x, int32_t y, float speed) {
   const Screens::Tap tap = screens.tap(x, y);
   if (tap >= Screens::PICK_TINT_0) {
@@ -582,6 +640,8 @@ void handleTap(int32_t x, int32_t y, float speed) {
       }
       break;
     case Screens::OPEN_LOGS: screens.show(Screens::LOGS); break;
+    case Screens::OPEN_DIAG: screens.show(Screens::DIAG); requestDiagnosis(); break;
+    case Screens::DIAG_READ: requestDiagnosis(); break;
     case Screens::BACK: screens.show(Screens::SETTINGS); break;
     case Screens::EXIT: screens.show(page); break;
     default:
@@ -671,11 +731,13 @@ void handleTouch(uint32_t now, float speed) {
   if (touched && !down) {
     since = now;
     handled = false;
+    screens.press(x, y); // ponto de feedback no lugar do toque
   }
   if (touched && !handled && !inSettings && now - since >= LONG_PRESS_MS) {
     handled = true;
     screens.show(Screens::SETTINGS);
   }
+  if (!touched && down) screens.release(); // tira o ponto antes de qualquer ação
   if (!touched && down && !handled) {
     if (inSettings) handleTap(lastX, lastY, speed);
     else showPage(screens.current() + 1);
@@ -782,6 +844,19 @@ void loop() {
   static_cast<Values &>(v) = d;
   v.gear = gearText(d, now);
   if (screens.current() == Screens::PAIR_LIST || screens.current() == Screens::PAIR_PIN) fillPairView(v);
+  if (screens.current() == Screens::DIAG) {
+    if (demo && diagRequest && now - diagAskedAt > 800) { // demonstração: um carro de mentira com três códigos
+      diagRequest = false;
+      publishDiagnosis(diagnose("410182076504\r", "430201710420\r", "47010300\r", "41210000\r", "41310140\r"));
+    }
+    static Diagnosis shownDiagnosis;
+    portENTER_CRITICAL(&diagLock);
+    shownDiagnosis = diagnosis;
+    portEXIT_CRITICAL(&diagLock);
+    v.diag = &shownDiagnosis;
+    v.diagVersion = diagVersion;
+    v.carLinked = demo || d.link == LINK_UP;
+  }
   const bool linked = d.link == LINK_UP;
   v.status = linked ? "" : W->link[d.link]; // com a ligação feita o canto da tela fica limpo
   v.dots = !demo && !linked;

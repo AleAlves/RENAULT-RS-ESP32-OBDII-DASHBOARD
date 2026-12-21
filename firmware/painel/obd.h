@@ -12,7 +12,8 @@ constexpr int PID_BLOCK = 0x20; // cada mapa de suportados cobre 32 PIDs
 
 constexpr uint8_t LOAD = 0x04, COOLANT = 0x05, SHORT_TRIM = 0x06, LONG_TRIM = 0x07, RPM = 0x0C,
                   SPEED = 0x0D, ADVANCE = 0x0E, INTAKE = 0x0F, THROTTLE = 0x11, RUNTIME = 0x1F,
-                  LAMBDA = 0x24, FUEL = 0x2F, VOLTS = 0x42, AMBIENT = 0x46, OIL = 0x5C;
+                  O2_PRE = 0x14, O2_POST = 0x15,
+                  MIL_STATUS = 0x01, KM_MIL = 0x21, KM_CLEAR = 0x31, FUEL = 0x2F, VOLTS = 0x42, AMBIENT = 0x46, OIL = 0x5C;
 
 struct Reading {
   uint8_t pid;
@@ -26,7 +27,8 @@ inline int dataSize(uint8_t pid) {
     case LOAD: case COOLANT: case SHORT_TRIM: case LONG_TRIM: case SPEED: case ADVANCE:
     case INTAKE: case THROTTLE: case FUEL: case AMBIENT: case OIL: return 1;
     case RPM: case RUNTIME: case VOLTS: return 2;
-    case LAMBDA: return 4;
+    case O2_PRE: case O2_POST: case KM_MIL: case KM_CLEAR: return 2;
+    case MIL_STATUS: return 4;
     default: return -1;
   }
 }
@@ -40,7 +42,7 @@ inline float decode(const Reading &r) {
     case ADVANCE: return a / 2.0f - 64;
     case RPM: return (a * 256 + b) / 4.0f;
     case RUNTIME: return a * 256 + b;
-    case LAMBDA: return (a * 256 + b) * 2 / 65536.0f;
+    case O2_PRE: case O2_POST: return a / 200.0f; // sonda comum (banda estreita): tensão; o 2º byte é a correção
     case VOLTS: return (a * 256 + b) / 1000.0f;
     default: return a;
   }
@@ -94,6 +96,36 @@ inline std::vector<Reading> parseReply(const std::string &text) {
   return out;
 }
 
+// Nome de um código de falha a partir dos dois bytes (SAE J2012): 0x01 0x71 -> "P0171".
+inline std::string codeName(int a, int b) {
+  static const char LETTERS[] = "PCBU", NIBBLE[] = "0123456789ABCDEF";
+  const char name[] = {LETTERS[a >> 6], NIBBLE[(a >> 4) & 3], NIBBLE[a & 15], NIBBLE[b >> 4], NIBBLE[b & 15], 0};
+  return name;
+}
+
+// Códigos das respostas do modo 03 (confirmados) ou 07 (pendentes). Devolve false se o carro não respondeu, o que é
+// diferente de responder que não há nenhum. No CAN vem um byte com a quantidade antes dos códigos; nos protocolos
+// antigos vêm sempre três por linha, completados com zeros.
+inline bool parseCodes(const std::string &text, int mode, std::vector<std::string> &codes) {
+  const std::string head = mode == 7 ? "47" : "43";
+  bool answered = false;
+  for (const std::string &m : payloads(text)) {
+    if (m.compare(0, 2, head) != 0) continue;
+    answered = true;
+    size_t at = 2, end = m.size();
+    if ((m.size() - 2) % 4 == 2) { // CAN: o byte da quantidade
+      const size_t count = strtol(m.substr(2, 2).c_str(), nullptr, 16);
+      at = 4;
+      if (at + count * 4 < end) end = at + count * 4;
+    }
+    for (; at + 4 <= end; at += 4) {
+      const int a = strtol(m.substr(at, 2).c_str(), nullptr, 16), b = strtol(m.substr(at + 2, 2).c_str(), nullptr, 16);
+      if (a || b) codes.push_back(codeName(a, b));
+    }
+  }
+  return answered;
+}
+
 // Marca em supported[] os PIDs de um mapa (0100, 0120, 0140).
 inline void addSupported(const Reading &map, bool supported[256]) {
   for (int i = 0; i < PID_BLOCK; i++)
@@ -103,9 +135,10 @@ inline void addSupported(const Reading &map, bool supported[256]) {
     }
 }
 
-// O painel só lê: comandos do adaptador (AT) e dados em tempo real (modo 01).
+// O painel só lê: comandos do adaptador (AT), dados em tempo real (modo 01) e códigos de falha (modos 03 e 07).
 inline bool readOnly(const char *command) {
-  return (command[0] == 'A' && command[1] == 'T') || (command[0] == '0' && command[1] == '1');
+  const std::string c = command; // 03 e 07 só leem os códigos; o 04, que apaga, não passa
+  return c.compare(0, 2, "AT") == 0 || c.compare(0, 2, "01") == 0 || c == "03" || c == "07";
 }
 
 } // namespace obd

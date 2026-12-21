@@ -26,6 +26,13 @@ struct Words {
   // Pareamento do adaptador: a tela que lista os aparelhos e o teclado da senha.
   const char *pairTitle, *pairScanning, *pairNone, *pairPick, *pairRescan, *pairMore, *pairConnecting, *pairFailed,
       *pairPin, *pairReset;
+  // Tela de diagnóstico (e as linhas dela no registro).
+  const char *diagButton, *diagTitle, *diagReading, *diagNoLink, *diagNoReply, *diagNone, *diagMilOn, *diagMilOff;
+  const char *diagCount;  // "%d" é quantas falhas
+  const char *diagKm;     // "%s" km com a luz acesa, "%s" km desde que apagaram os códigos
+  const char *diagPending, *diagAgain;
+  const char *noteCodes;  // "%s" são os códigos
+  const char *noteNoCodes, *noteDiagFailed;
 };
 
 static const Words WORDS[LANG_COUNT] = {
@@ -37,15 +44,18 @@ static const Words WORDS[LANG_COUNT] = {
      "MAIS NOVOS", "MAIS ANTIGOS", "VOLTAR", "nada registrado ainda",
      {"APAGADO", "ILUMINADO"},
      "luz %d",
-     {"ÁGUA °C", "ÓLEO °C", "ADMISSÃO °C", "AMBIENTE °C", "BATERIA V", "COMBUSTÍVEL %", "CARGA %", "AVANÇO °",
-      "LAMBDA", "CORR. CURTA %", "CORR. LONGA %", "MOTOR LIGADO"},
+     {"ÁGUA °C", "ÓLEO °C", "ADMISSÃO °C", "SONDA PÓS V", "BATERIA V", "COMBUSTÍVEL %", "CARGA %", "AVANÇO °",
+      "SONDA PRÉ V", "CORR. CURTA %", "CORR. LONGA %", "MOTOR LIGADO"},
      "calibrando: segure a %d\xC2\xAA",
      "ligou", "carro ligado: %s", "ignição desligada: sem RPM", "Bluetooth caiu após %d s",
      "adaptador não respondeu a %s", "%d respostas perdidas seguidas",
      "BT viu %d: %.18s", "BT: nada achado",
      "BT %.6s: segura %s, aberta %s", "ok", "não", "-",
      "BLUETOOTH", "buscando aparelhos...", "nenhum aparelho achado", "toque no adaptador", "BUSCAR", "MAIS",
-     "conectando...", "falhou, tente de novo", "senha do adaptador", "REFAZER"},
+     "conectando...", "falhou, tente de novo", "senha do adaptador", "REFAZER",
+     "FALHAS", "DIAGNÓSTICO", "lendo o carro...", "sem ligação com o carro", "o carro não respondeu", "nenhum código de falha",
+     "luz de injeção ACESA", "luz de injeção apagada", "falhas: %d", "km com a luz: %s     desde que apagaram: %s",
+     "pendente", "LER DE NOVO", "falhas: %s", "diagnóstico: sem códigos", "diagnóstico: sem resposta"},
 
     {"ENGLISH",
      {"connecting", "OBD linked", "demo mode", "no signal", "no reply", "ignition off", "link lost", "no adapter"},
@@ -55,15 +65,18 @@ static const Words WORDS[LANG_COUNT] = {
      "NEWEST", "OLDEST", "BACK", "nothing logged yet",
      {"OFF", "LIT"},
      "light %d",
-     {"WATER °C", "OIL °C", "INTAKE °C", "AMBIENT °C", "BATTERY V", "FUEL %", "LOAD %", "ADVANCE °",
-      "LAMBDA", "SHORT TRIM %", "LONG TRIM %", "RUN TIME"},
+     {"WATER °C", "OIL °C", "INTAKE °C", "O2 POST V", "BATTERY V", "FUEL %", "LOAD %", "ADVANCE °",
+      "O2 PRE V", "SHORT TRIM %", "LONG TRIM %", "RUN TIME"},
      "calibrating: hold %d",
      "powered on", "car linked: %s", "ignition off: no RPM", "Bluetooth lost after %d s",
      "adapter did not answer %s", "%d replies lost in a row",
      "BT saw %d: %.18s", "BT: nothing found",
      "BT %.10s: secure %s, open %s", "ok", "no", "-",
      "BLUETOOTH", "scanning...", "no devices found", "tap the adapter", "SCAN", "MORE", "connecting...",
-     "failed, try again", "adapter PIN", "REDO"},
+     "failed, try again", "adapter PIN", "REDO",
+     "CODES", "DIAGNOSTICS", "reading the car...", "not linked to the car", "the car did not answer", "no trouble codes",
+     "engine light ON", "engine light off", "codes: %d", "km with light on: %s     since cleared: %s",
+     "pending", "READ AGAIN", "codes: %s", "diagnostics: no codes", "diagnostics: no reply"},
 
     {"FRANÇAIS",
      {"connexion", "OBD connecté", "démo", "pas de signal", "sans réponse", "contact coupé", "liaison perdue", "aucun adaptateur"},
@@ -73,15 +86,18 @@ static const Words WORDS[LANG_COUNT] = {
      "RÉCENTS", "ANCIENS", "RETOUR", "rien d'enregistré",
      {"ÉTEINT", "ÉCLAIRÉ"},
      "lum. %d",
-     {"EAU °C", "HUILE °C", "ADMISSION °C", "AMBIANT °C", "BATTERIE V", "CARBURANT %", "CHARGE %", "AVANCE °",
-      "LAMBDA", "CORR. COURTE %", "CORR. LONGUE %", "TEMPS MOTEUR"},
+     {"EAU °C", "HUILE °C", "ADMISSION °C", "SONDE AVAL V", "BATTERIE V", "CARBURANT %", "CHARGE %", "AVANCE °",
+      "SONDE AMONT V", "CORR. COURTE %", "CORR. LONGUE %", "TEMPS MOTEUR"},
      "calibrage : rapport %d",
      "démarré", "voiture liée : %s", "contact coupé : pas de RPM", "Bluetooth perdu après %d s",
      "adaptateur sans réponse à %s", "%d réponses perdues d'affilée",
      "BT a vu %d : %.16s", "BT : rien trouvé",
      "BT %.8s : sécu %s, libre %s", "ok", "non", "-",
      "BLUETOOTH", "recherche...", "aucun appareil trouvé", "touchez l'adaptateur", "CHERCHER", "PLUS",
-     "connexion...", "échec, réessayez", "code PIN de l'adaptateur", "REFAIRE"},
+     "connexion...", "échec, réessayez", "code PIN de l'adaptateur", "REFAIRE",
+     "DÉFAUTS", "DIAGNOSTIC", "lecture...", "pas de liaison avec la voiture", "la voiture ne répond pas", "aucun code défaut",
+     "voyant moteur ALLUMÉ", "voyant moteur éteint", "défauts : %d", "km voyant allumé : %s     depuis effacement : %s",
+     "en attente", "RELIRE", "défauts : %s", "diagnostic : aucun code", "diagnostic : sans réponse"},
 };
 
 static int language = LANG_PT;
